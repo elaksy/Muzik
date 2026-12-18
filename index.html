@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c0e13">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Benim Müziğim</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=DM+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="bg" aria-hidden="true"></div>
+
+<main id="main"></main>
+
+<div id="mini" class="hidden">
+  <div class="mprog"><i id="mprog"></i></div>
+  <div id="miniSlot" class="slot-mini" aria-hidden="true"></div>
+  <button class="mtxt" data-a="open-sheet" aria-label="Şimdi çalıyor ekranını aç">
+    <span class="t" id="mT">—</span><span class="c" id="mC"></span>
+  </button>
+  <button class="ic" data-a="like" id="mLike" aria-label="Beğen"></button>
+  <button class="ic big" data-a="toggle" id="mPlay" aria-label="Oynat veya duraklat"></button>
+  <button class="ic" data-a="next" id="mNext" aria-label="Sonraki"></button>
+</div>
+
+<nav id="nav" aria-label="Ana menü">
+  <button data-a="nav" data-v="home" class="on"><span data-i="home"></span>Ana sayfa</button>
+  <button data-a="nav" data-v="search"><span data-i="search"></span>Keşfet</button>
+  <button data-a="nav" data-v="lib"><span data-i="lib"></span>Kitaplık</button>
+  <button data-a="nav" data-v="settings"><span data-i="gear"></span>Ayarlar</button>
+</nav>
+
+<section id="sheet" aria-label="Şimdi çalıyor">
+  <div class="sbg"><img id="sbgImg" alt=""></div>
+  <header class="shead">
+    <button class="ic" data-a="close-sheet" aria-label="Kapat" data-i="down"></button>
+    <span class="lbl">Şimdi çalıyor</span>
+    <button class="ic" data-a="menu-cur" aria-label="Daha fazla" data-i="more"></button>
+  </header>
+  <div id="sheetSlot" class="slot-sheet" aria-hidden="true"></div>
+  <div class="sinfo">
+    <div class="sline"><div class="smeta"><div class="st" id="sT">—</div><div class="sc" id="sC"></div></div><button class="ic" data-a="like" id="sLike" aria-label="Beğen"></button></div>
+    <button class="chip" id="sGenre" data-a="genre-cur"></button>
+    <div class="seek"><span id="tc">0:00</span><input type="range" id="seek" min="0" max="1000" value="0" aria-label="İlerleme"><span id="td">0:00</span></div>
+    <div class="ctrls">
+      <button class="ic" data-a="shuf" id="bShuf" aria-label="Karıştır" data-i="shuffle"></button>
+      <button class="ic" data-a="prev" aria-label="Önceki" data-i="prev"></button>
+      <button class="play" data-a="toggle" id="sPlay" aria-label="Oynat veya duraklat"></button>
+      <button class="ic" data-a="next" aria-label="Sonraki" data-i="next"></button>
+      <button class="ic" data-a="rep" id="bRep" aria-label="Tekrar" data-i="repeat"></button>
+    </div>
+    <div class="acts">
+      <button class="act" data-a="sleep" id="bSleep"><span data-i="moon"></span><em id="sleepLbl">Uyku</em></button>
+      <button class="act" data-a="radio-cur"><span data-i="radio"></span><em>Radyo</em></button>
+      <button class="act" data-a="queue"><span data-i="queue"></span><em>Sırada</em></button>
+      <button class="act" data-a="share-cur"><span data-i="share"></span><em>Paylaş</em></button>
+    </div>
+  </div>
+  <div id="qpanel"></div>
+</section>
+
+<div id="vbox" class="off"><div id="yt"></div></div>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>
