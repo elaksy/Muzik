@@ -1,6 +1,6 @@
 name: APK üret
 
-# Bu dosya siteyi (index.html vb.) saran bir Android uygulaması derler.
+# Siteyi saran Android uygulaması (android/ klasörü) derler.
 # Çalıştırmak için: Actions sekmesi > "APK üret" > Run workflow.
 # Bitince repo ana sayfasında sağdaki "Releases" bölümünde APK hazır olur.
 on:
@@ -8,6 +8,8 @@ on:
   push:
     paths:
       - '.github/workflows/apk.yml'
+      - 'android/**'
+      - 'android-fallback/**'
 
 permissions:
   contents: write
@@ -33,218 +35,31 @@ jobs:
           path: ~/.android/debug.keystore
           key: debug-keystore-v1
 
-      - name: Android projesini oluştur
+      - name: Hazırlık (site adresi + simge)
         run: |
           set -e
           SITE_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"
           echo "Site adresi: $SITE_URL"
-          mkdir -p android/app/src/main/java/com/elaksy/muzik android/app/src/main/res/mipmap-xxxhdpi
-          cd android
-
-          cat > settings.gradle <<'EOF'
-          pluginManagement {
-              repositories { google(); mavenCentral(); gradlePluginPortal() }
-          }
-          dependencyResolutionManagement {
-              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-              repositories { google(); mavenCentral() }
-          }
-          rootProject.name = "Muzik"
-          include(":app")
-          EOF
-
-          cat > build.gradle <<'EOF'
-          plugins { id 'com.android.application' version '8.5.2' apply false }
-          EOF
-
-          cat > gradle.properties <<'EOF'
-          org.gradle.jvmargs=-Xmx2g
-          android.useAndroidX=false
-          EOF
-
-          cat > app/build.gradle <<'EOF'
-          plugins { id 'com.android.application' }
-          android {
-              namespace 'com.elaksy.muzik'
-              compileSdk 34
-              defaultConfig {
-                  applicationId 'com.elaksy.muzik'
-                  minSdk 26
-                  targetSdk 34
-                  versionCode 1
-                  versionName '1.0'
-              }
-              compileOptions {
-                  sourceCompatibility JavaVersion.VERSION_17
-                  targetCompatibility JavaVersion.VERSION_17
-              }
-          }
-          EOF
-
-          cat > app/src/main/AndroidManifest.xml <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <uses-permission android:name="android.permission.INTERNET"/>
-              <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
-              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
-              <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-              <application
-                  android:label="Benim Müziğim"
-                  android:icon="@mipmap/ic_launcher"
-                  android:allowBackup="true"
-                  android:usesCleartextTraffic="false"
-                  android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
-                  <activity
-                      android:name=".MainActivity"
-                      android:exported="true"
-                      android:launchMode="singleTask"
-                      android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|uiMode">
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN"/>
-                          <category android:name="android.intent.category.LAUNCHER"/>
-                      </intent-filter>
-                  </activity>
-                  <service
-                      android:name=".MusicService"
-                      android:exported="false"
-                      android:foregroundServiceType="mediaPlayback"
-                      android:stopWithTask="true"/>
-              </application>
-          </manifest>
-          EOF
-
-          cat > app/src/main/java/com/elaksy/muzik/MainActivity.java <<'EOF'
-          package com.elaksy.muzik;
-
-          import android.Manifest;
-          import android.app.Activity;
-          import android.content.Context;
-          import android.content.Intent;
-          import android.content.pm.PackageManager;
-          import android.graphics.Color;
-          import android.net.Uri;
-          import android.os.Build;
-          import android.os.Bundle;
-          import android.view.View;
-          import android.webkit.WebChromeClient;
-          import android.webkit.WebResourceRequest;
-          import android.webkit.WebSettings;
-          import android.webkit.WebView;
-          import android.webkit.WebViewClient;
-
-          public class MainActivity extends Activity {
-              static final String URL = "__SITE_URL__";
-              WebView web;
-
-              // Ekran kapanınca sayfa "görünmez" sayılmasın, müzik devam etsin
-              static class KeepWebView extends WebView {
-                  KeepWebView(Context c) { super(c); }
-                  @Override protected void onWindowVisibilityChanged(int v) {
-                      if (v != View.GONE) super.onWindowVisibilityChanged(View.VISIBLE);
-                  }
-              }
-
-              @Override protected void onCreate(Bundle b) {
-                  super.onCreate(b);
-                  int bg = Color.parseColor("#0C0E13");
-                  getWindow().setStatusBarColor(bg);
-                  getWindow().setNavigationBarColor(bg);
-                  getWindow().getDecorView().setBackgroundColor(bg);
-
-                  web = new KeepWebView(this);
-                  web.setBackgroundColor(bg);
-                  setContentView(web);
-
-                  WebSettings s = web.getSettings();
-                  s.setJavaScriptEnabled(true);
-                  s.setDomStorageEnabled(true);
-                  s.setMediaPlaybackRequiresUserGesture(false);
-                  s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-
-                  web.setWebChromeClient(new WebChromeClient());
-                  final String host = Uri.parse(URL).getHost();
-                  web.setWebViewClient(new WebViewClient() {
-                      @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-                          if (!r.isForMainFrame()) return false;
-                          Uri u = r.getUrl();
-                          if (host != null && host.equals(u.getHost())) return false;
-                          startActivity(new Intent(Intent.ACTION_VIEW, u));
-                          return true;
-                      }
-                  });
-
-                  if (Build.VERSION.SDK_INT >= 33
-                          && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                      requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
-                  }
-                  try { startForegroundService(new Intent(this, MusicService.class)); } catch (Exception e) { }
-
-                  web.loadUrl(URL);
-              }
-
-              @Override public void onBackPressed() {
-                  if (web.canGoBack()) web.goBack();
-                  else moveTaskToBack(true);
-              }
-
-              @Override protected void onDestroy() {
-                  stopService(new Intent(this, MusicService.class));
-                  if (web != null) web.destroy();
-                  super.onDestroy();
-              }
-          }
-          EOF
-
-          cat > app/src/main/java/com/elaksy/muzik/MusicService.java <<'EOF'
-          package com.elaksy.muzik;
-
-          import android.app.Notification;
-          import android.app.NotificationChannel;
-          import android.app.NotificationManager;
-          import android.app.PendingIntent;
-          import android.app.Service;
-          import android.content.Intent;
-          import android.content.pm.ServiceInfo;
-          import android.os.Build;
-          import android.os.IBinder;
-
-          // Uygulama arka plana alınınca Android'in müziği kapatmaması için bildirimli servis
-          public class MusicService extends Service {
-              @Override public IBinder onBind(Intent i) { return null; }
-
-              @Override public int onStartCommand(Intent i, int flags, int id) {
-                  NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-                  nm.createNotificationChannel(new NotificationChannel("music", "Müzik", NotificationManager.IMPORTANCE_LOW));
-                  Intent open = new Intent(this, MainActivity.class)
-                          .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                  PendingIntent pi = PendingIntent.getActivity(this, 0, open,
-                          PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-                  Notification n = new Notification.Builder(this, "music")
-                          .setContentTitle("Benim Müziğim")
-                          .setContentText("Arka planda açık")
-                          .setSmallIcon(android.R.drawable.ic_media_play)
-                          .setContentIntent(pi)
-                          .setOngoing(true)
-                          .build();
-                  if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
-                  else startForeground(1, n);
-                  return START_STICKY;
-              }
-          }
-          EOF
-
-          sed -i "s#__SITE_URL__#${SITE_URL}#" app/src/main/java/com/elaksy/muzik/MainActivity.java
-
-          # Simge: repodaki icon-512.png kullanılır
-          if [ -f ../icon-512.png ]; then
-            cp ../icon-512.png app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+          sed -i "s#__SITE_URL__#${SITE_URL}#" android/app/src/main/java/com/elaksy/muzik/MainActivity.java android-fallback/MainActivity.java
+          mkdir -p android/app/src/main/res/mipmap-xxxhdpi
+          if [ -f icon-512.png ]; then
+            cp icon-512.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
           else
-            sed -i 's# android:icon="@mipmap/ic_launcher"##' app/src/main/AndroidManifest.xml
+            sed -i 's# android:icon="@mipmap/ic_launcher"##' android/app/src/main/AndroidManifest.xml
           fi
 
-      - name: APK derle
+      - name: APK derle (bildirim kontrolleriyle)
+        id: adv
+        continue-on-error: true
         working-directory: android
         run: gradle assembleDebug --no-daemon --stacktrace
+
+      # Yukarıdaki derleme hata verirse eski, sorunsuz çalışan sade sürüm derlenir
+      - name: Yedek sade sürümü derle
+        if: steps.adv.outcome == 'failure'
+        run: |
+          cp android-fallback/*.java android/app/src/main/java/com/elaksy/muzik/
+          cd android && gradle assembleDebug --no-daemon --stacktrace
 
       - name: APK adını düzenle
         run: cp android/app/build/outputs/apk/debug/app-debug.apk benim-muzigim.apk
@@ -254,5 +69,5 @@ jobs:
         with:
           tag_name: apk-${{ github.run_number }}
           name: Benim Müziğim APK #${{ github.run_number }}
-          body: "Telefona indirip açın. Android 'bilinmeyen kaynaklardan yükleme' izni isteyebilir."
+          body: "Telefona indirip açın. Android 'bilinmeyen kaynaklardan yükleme' izni isteyebilir. Eski sürümün üstüne kurulur; veriler silinmez (imza aynıysa)."
           files: benim-muzigim.apk

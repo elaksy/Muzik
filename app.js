@@ -26,7 +26,11 @@ const P = {
   tag:'M21.41 11.58l-9-9A2 2 0 0 0 11 2H4a2 2 0 0 0-2 2v7c0 .55.22 1.05.59 1.42l9 9c.36.36.86.58 1.41.58s1.05-.22 1.41-.59l7-7c.37-.36.59-.86.59-1.41s-.23-1.06-.59-1.42zM5.5 7C4.67 7 4 6.33 4 5.5S4.67 4 5.5 4 7 4.67 7 5.5 6.33 7 5.5 7z',
   snooze:'M7.88 3.39 6.6 1.86 2 5.71l1.29 1.53 4.59-3.85zM22 5.72l-4.6-3.86-1.29 1.53 4.6 3.86L22 5.72zM12 4c-4.97 0-9 4.03-9 9s4.02 9 9 9c4.97 0 9-4.03 9-9s-4.03-9-9-9zm0 16c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7zm-3-9h3.63L9 15.2V17h6v-2h-3.63L15 10.8V9H9v2z',
   trash:'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z',
-  list:'M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z'
+  list:'M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z',
+  lyrics:'M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z',
+  speed:'M20.38 8.57l-1.23 1.85a8 8 0 0 1-.22 7.58H5.07A8 8 0 0 1 15.58 6.85l1.85-1.23A10 10 0 0 0 3.35 19a2 2 0 0 0 1.72 1h13.85a2 2 0 0 0 1.74-1 10 10 0 0 0-.27-10.44zm-9.79 6.84a2 2 0 0 0 2.83 0l5.66-8.49-8.49 5.66a2 2 0 0 0 0 2.83z',
+  folder:'M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z',
+  bolt:'M7 2v11h3v9l7-12h-4l4-8z'
 };
 const ico = n => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + P[n] + '"/></svg>';
 
@@ -68,7 +72,7 @@ function detectGenre(x) {
 
 /* ---------- Durum ve kayıt ---------- */
 const LS = 'bm-v2';
-const S = { key:'', liked:[], lists:[], hist:[], seed:[], snooze:{}, gov:{}, searches:[], vol:80, shuffle:false, repeat:0, autoplay:true, reco:null, libTab:'liked' };
+const S = { key:'', liked:[], lists:[], hist:[], seed:[], snooze:{}, gov:{}, searches:[], vol:80, shuffle:false, repeat:0, autoplay:true, reco:null, libTab:'liked', speed:1, accent:'amber', amoled:false, last:null, lyrOff:{} };
 try {
   const raw = JSON.parse(localStorage.getItem(LS) || 'null');
   if (raw) Object.assign(S, raw);
@@ -181,23 +185,25 @@ async function buildReco(force) {
 }
 
 /* ---------- Oynatıcı ---------- */
-let queue = [], qi = -1, playing = false, ready = false, pendingId = null, player = null, curEntry = null, sheetOpen = false, radioBusy = false, sleep = { at:0, end:false };
+let queue = [], qi = -1, playing = false, ready = false, pendingId = null, player = null, curEntry = null, sheetOpen = false, radioBusy = false, sleep = { at:0, end:false }, errRun = 0, resumeInfo = null;
 const cur = () => queue[qi];
 const tag = document.createElement('script'); tag.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(tag);
+setTimeout(() => { if (!ready) toast('YouTube oynatıcısı yüklenemedi. İnternet bağlantını kontrol et.'); }, 9000);
 window.onYouTubeIframeAPIReady = () => {
   player = new YT.Player('yt', {
     width:'100%', height:'100%',
     playerVars:{ playsinline:1, controls:0, rel:0, modestbranding:1, fs:0, origin:location.origin },
     events:{
-      onReady:() => { ready = true; player.setVolume(S.vol); if (pendingId) { player.loadVideoById(pendingId); pendingId = null; } },
+      onReady:() => { ready = true; player.setVolume(S.vol); if (pendingId) { player.loadVideoById(pendingId); pendingId = null; } else if (resumeInfo) { player.cueVideoById({ videoId:resumeInfo.id, startSeconds:resumeInfo.pos }); resumeInfo = null; } },
       onStateChange:onState,
-      onError:e => { toast(e.data === 101 || e.data === 150 ? 'Bu video gömülü oynatmaya izin vermiyor, sonrakine geçiliyor.' : 'Video oynatılamadı, sonrakine geçiliyor.'); setTimeout(() => next(true), 900); }
+      onError:e => { errRun++; if (errRun > 4) { errRun = 0; return toast('Üst üste çok video açılamadı, durdum.'); } toast(e.data === 101 || e.data === 150 ? 'Bu video gömülü oynatmaya izin vermiyor, sonrakine geçiliyor.' : 'Video oynatılamadı, sonrakine geçiliyor.'); setTimeout(() => next(true), 900); }
     }
   });
 };
 function onState(e) {
   playing = e.data === YT.PlayerState.PLAYING;
   paintPlay();
+  if (playing) { errRun = 0; if (cur() && (!curEntry || curEntry.id !== cur().id)) startEntry(cur()); if (player.getPlaybackRate && player.getPlaybackRate() !== S.speed) player.setPlaybackRate(S.speed); }
   const c = cur();
   if ((e.data === YT.PlayerState.PLAYING) && c && c.loading) {
     const d = player.getVideoData && player.getVideoData();
@@ -208,6 +214,7 @@ function onState(e) {
     next(true);
   }
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
+  bridge(); if (!playing) saveLast();
 }
 function paintPlay() {
   const h = ico(playing ? 'pause' : 'play');
@@ -218,13 +225,13 @@ async function playIndex(i) {
   if (i < 0 || i >= queue.length) return;
   qi = i; const t = cur();
   if (ready) player.loadVideoById(t.id); else pendingId = t.id;
-  curEntry = { id:t.id, title:t.title, channel:t.channel, dur:t.dur || 0, genre:gOf(t), ts:Date.now(), sec:0 };
-  S.hist.unshift(curEntry); if (S.hist.length > 1000) S.hist.length = 1000; save();
+  startEntry(t);
   $('#mini').classList.remove('hidden'); $('#vbox').classList.remove('off');
   paintNow(); placeVbox();
   if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title:t.title, artist:t.channel, artwork:[{ src:thumb(t.id), sizes:'320x180', type:'image/jpeg' }] });
   if (S.autoplay && queue.length - qi - 1 < 2) ensureAutos();
   if ($('#qpanel').classList.contains('open')) renderQueue();
+  if ($('#lpanel').classList.contains('open')) openLyrics();
 }
 function next(auto) {
   if (!queue.length) return;
@@ -305,6 +312,7 @@ setInterval(() => {
   if (playing && curEntry) { curEntry.sec += .5; acc += .5; if (acc >= 15) { acc = 0; save(); } }
   const v = d ? t / d : 0;
   $('#mprog').style.width = (v * 100) + '%';
+  tickLyrics(t); if (playing && (lastSaveAt += .5) >= 10) { lastSaveAt = 0; saveLast(t); }
   if (sheetOpen) { $('#tc').textContent = fmt(t); $('#td').textContent = fmt(d); if (!seekDrag) $('#seek').value = Math.round(v * 1000); }
   if ('mediaSession' in navigator && d && navigator.mediaSession.setPositionState) { try { navigator.mediaSession.setPositionState({ duration:d, position:Math.min(t, d), playbackRate:1 }); } catch (e) {} }
 }, 500);
@@ -361,6 +369,7 @@ function paintNow() {
   ['#mLike', '#sLike'].forEach(s => { $(s).classList.toggle('liked', lk); $(s).innerHTML = ico('heart'); });
   $('#bShuf').classList.toggle('on', S.shuffle); $('#bRep').classList.toggle('on', S.repeat > 0);
   document.title = t.title + ' · Benim Müziğim';
+  paintSpeed(); bridge();
   themeFor(t);
 }
 function placeVbox() {
@@ -374,17 +383,17 @@ function openSheet() {
   if (!cur()) return; sheetOpen = true; $('#sheet').classList.add('open'); history.pushState({ sheet:1 }, ''); paintNow();
   requestAnimationFrame(() => requestAnimationFrame(placeVbox));
 }
-function hideSheet() { sheetOpen = false; $('#sheet').classList.remove('open'); $('#qpanel').classList.remove('open'); placeVbox(); }
+function hideSheet() { sheetOpen = false; $('#sheet').classList.remove('open'); $('#qpanel').classList.remove('open'); $('#lpanel').classList.remove('open'); placeVbox(); }
 function closeSheet() { if (history.state && history.state.sheet) history.back(); else hideSheet(); }
 addEventListener('popstate', () => { if (sheetOpen) hideSheet(); });
 
 /* ---------- Pencere ---------- */
 function openDlg(html) { const d = $('#dlg'); d.innerHTML = html; if (!d.open) d.showModal(); return d; }
 $('#dlg').addEventListener('click', e => { if (e.target === $('#dlg')) $('#dlg').close(); });
-function askName(title, val, cb) {
+function askName(title, val, cb, allowEmpty) {
   const d = openDlg(`<h3>${esc(title)}</h3><form id="nf" class="field" style="margin-top:12px"><input id="nm" value="${esc(val || '')}" aria-label="Ad" autocomplete="off"><button class="btn">Tamam</button></form>`);
   $('#nm').focus(); $('#nm').select();
-  $('#nf').onsubmit = e => { e.preventDefault(); const v = $('#nm').value.trim(); if (v) { d.close(); cb(v); } };
+  $('#nf').onsubmit = e => { e.preventDefault(); const v = $('#nm').value.trim(); if (v || allowEmpty) { d.close(); cb(v); } };
 }
 
 /* ---------- Liste yardımcıları ---------- */
@@ -441,12 +450,12 @@ function similarPool(p) {
   return shuffled([...m.values()]).slice(0, 12);
 }
 function vSearch() {
-  let h = `<h1>Keşfet</h1><form id="sf" class="field" style="margin-top:14px"><input id="q" type="search" placeholder="Şarkı, sanatçı ya da YouTube bağlantısı" value="${esc(lastQ)}" autocomplete="off" aria-label="Ara"><button class="btn">Ara</button></form>`;
+  let h = `<h1>Keşfet</h1><form id="sf" class="field" style="margin-top:14px"><input id="q" type="search" placeholder="Şarkı, sanatçı ya da YouTube bağlantısı" value="${esc(lastQ)}" autocomplete="off" aria-label="Ara"><button class="btn">Ara</button></form><form id="mf" class="field" style="margin-top:10px"><input id="mood" placeholder="Ya da ruh halini yaz: yağmurlu gece slow arabesk" autocomplete="off" aria-label="Ruh halini yaz"><button class="btn ghost">Seçki</button></form>`;
   if (!S.key) h += '<div class="err">Aramak için Ayarlar bölümüne YouTube API anahtarı ekle. Bağlantı yapıştırarak çalmak anahtarsız da olur.</div>';
   if (searchErr) h += `<div class="err">${esc(searchErr)}</div>`;
   if (searching) return h + '<div class="empty">Aranıyor…</div>';
   if (searchRes.length) return h + `<div class="secH"><h2>Sonuçlar</h2><button class="link" data-a="save-search">Liste yap</button></div>` + rows(searchRes, 'search');
-  h += `<h2>Ne dinlemek istersin?</h2><form id="mf" class="field"><input id="mood" placeholder="Örn: yağmurlu gece slow arabesk" autocomplete="off" aria-label="Ruh halini yaz"><button class="btn ghost">Bul</button></form><div class="note" style="margin-top:6px">Ruh halini ya da isteğini yaz, uygun şarkıları bulup liste yapalım.</div>`;
+  h += `<h2>Ne dinlemek istersin?</h2><div class="note" style="margin-top:6px">Ruh halini ya da isteğini yaz. Birkaç aramayı birleştirip sana özel bir seçki çıkarırım (yaklaşık 300 kota birimi). Beğenirsen “Liste yap” ile kaydedersin.</div>`;
   if (S.searches.length) h += '<h2>Son aramalar</h2><div class="chips">' + S.searches.slice(0, 8).map(q => `<button class="chip" data-a="re-search" data-q="${esc(q)}">${esc(q)}</button>`).join('') + '</div>';
   h += '<h2>Türlere göz at</h2><div class="grid2">' + GKEYS.map(k => `<button class="tile" data-a="browse" data-g="${k}" style="background:linear-gradient(135deg,${GENRES[k].c[0]},${GENRES[k].c[1]})">${GENRES[k].n}</button>`).join('') + '</div>';
   return h;
@@ -455,7 +464,7 @@ function vLib() {
   const tabs = [['liked', 'Beğendiklerim'], ['lists', 'Listeler'], ['hist', 'Geçmiş'], ['stats', 'Zevk analizi']];
   let h = `<h1>Kitaplık</h1><div class="tabs">${tabs.map(([k, n]) => `<button class="chip ${S.libTab === k ? 'on' : ''}" data-a="tabgo" data-t="${k}">${n}</button>`).join('')}</div>`;
   if (S.libTab === 'liked') h += (S.liked.length ? '<div class="btns"><button class="btn sm" data-a="playall" data-l="liked">Hepsini çal</button><button class="btn sm ghost" data-a="shufall" data-l="liked">Karıştır</button></div>' : '') + rows(S.liked, 'liked', 'Kalp simgesiyle beğendiğin şarkılar burada toplanır.');
-  if (S.libTab === 'lists') h += '<div class="btns"><button class="btn sm" data-a="pl-new">+ Yeni liste</button></div>' + (S.lists.length ? S.lists.map(l => `<div class="row"><button class="go" data-a="pl-open" data-id="${l.id}"><span class="cov" style="display:grid;place-items:center;font:700 20px var(--display);background:${l.tracks[0] ? 'url(' + thumb(l.tracks[0].id) + ') center/cover' : 'var(--glass2)'}">${l.tracks[0] ? '' : esc((l.name || '?')[0].toUpperCase())}</span><span class="tx"><span class="t" style="display:block">${esc(l.name)}</span><span class="c" style="display:block">${l.tracks.length} şarkı</span></span></button></div>`).join('') : '<div class="empty">Henüz liste yok.</div>');
+  if (S.libTab === 'lists') h += vLists();
   if (S.libTab === 'hist') { const seen = new Set(), u = []; S.hist.forEach(x => { if (!seen.has(x.id)) { seen.add(x.id); u.push(x); } }); h += rows(u.slice(0, 80), 'hist', 'Dinlediğin şarkılar burada görünür.'); }
   if (S.libTab === 'stats') h += vStats();
   return h;
@@ -479,7 +488,7 @@ function vPlaylist() {
   const list = sort === 'az' ? [...p.tracks].sort((a, b) => a.title.localeCompare(b.title, 'tr')) : sort === 'genre' ? [...p.tracks].sort((a, b) => gOf(a).localeCompare(gOf(b))) : p.tracks;
   L.pl = list;
   return `<button class="link" data-a="nav" data-v="lib">‹ Kitaplık</button><h1 style="margin-top:6px">${esc(p.name)}</h1><div class="sub">${p.tracks.length} şarkı</div>
-  <div class="btns">${p.tracks.length ? '<button class="btn sm" data-a="playall" data-l="pl">Hepsini çal</button><button class="btn sm ghost" data-a="shufall" data-l="pl">Karıştır</button>' : ''}<button class="btn sm ghost" data-a="pl-sort">Sırala</button><button class="btn sm ghost" data-a="pl-rename">Ad</button><button class="btn sm ghost" data-a="pl-del">Sil</button></div>` +
+  <div class="btns">${p.tracks.length ? '<button class="btn sm" data-a="playall" data-l="pl">Hepsini çal</button><button class="btn sm ghost" data-a="shufall" data-l="pl">Karıştır</button>' : ''}<button class="btn sm ghost" data-a="pl-sort">Sırala</button><button class="btn sm ghost" data-a="pl-rename">Ad</button><button class="btn sm ghost" data-a="pl-folder">Klasör</button><button class="btn sm ghost" data-a="pl-del">Sil</button></div>` +
     (list.length ? list.map((t, i) => row(t, 'pl', i)).join('') : '<div class="empty">Liste boş. Bir şarkının ⋮ menüsünden buraya ekleyebilirsin.</div>');
 }
 function vSettings() {
@@ -487,6 +496,10 @@ function vSettings() {
   <h2>YouTube API anahtarı</h2><div class="note">Arama ve öneriler için gerekli. Ücretsiz kota günde yaklaşık 100 aramadır; öneriler önbelleğe alınır.</div>
   <ol class="note" style="padding-left:20px;margin:8px 0"><li><a style="color:var(--accent)" href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">Google Cloud</a>’da proje aç, “YouTube Data API v3”ü etkinleştir.</li><li>Kimlik bilgilerinden API anahtarı oluştur.</li><li>Buraya yapıştır.</li></ol>
   <div class="field"><input id="key" type="password" placeholder="AIza..." value="${esc(S.key)}" aria-label="API anahtarı"><button class="btn" data-a="savekey">Kaydet</button></div>
+  <div class="note" style="margin-top:6px">Güvenlik için anahtarı Google Cloud'da yalnızca “YouTube Data API v3” ve bu sitenin adresiyle sınırlamanı öneririm.</div>
+  <h2>Görünüm</h2>
+  <div class="note">Vurgu rengi</div><div class="swrow">${Object.keys(ACCENTS).map(k => `<button class="swatch ${S.accent === k ? 'on' : ''}" data-a="accent" data-k="${k}" style="background:${ACCENTS[k][0]}" aria-label="${k}"></button>`).join('')}</div>
+  <div class="tog"><div><b>Saf siyah (AMOLED)</b><div class="note">Arka planı koyulaştırır, pil tasarrufu sağlar.</div></div><button class="sw ${S.amoled ? 'on' : ''}" data-a="amoled" role="switch" aria-checked="${!!S.amoled}" aria-label="Saf siyah tema"></button></div>
   <h2>Çalma</h2>
   <div class="tog"><div><b>Otomatik öneri akışı</b><div class="note">Sıra bitince benzer şarkılar kendiliğinden çalar.</div></div><button class="sw ${S.autoplay ? 'on' : ''}" data-a="autoplay" role="switch" aria-checked="${S.autoplay}" aria-label="Otomatik öneri akışı"></button></div>
   <h2>Veri</h2><div class="btns"><button class="btn ghost sm" data-a="export">Yedeği kopyala</button><button class="btn ghost sm" data-a="import">Yedekten yükle</button></div>
@@ -495,8 +508,8 @@ function vSettings() {
   <h2>Kurulum</h2><div class="note">Chrome menüsünden “Ana ekrana ekle” ya da “Uygulamayı yükle” ile uygulama gibi açabilirsin.</div>`;
 }
 function render(keepFocus) {
-  L = {}; $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === (view === 'pl' ? 'lib' : view)));
-  const html = view === 'home' ? vHome() : view === 'search' ? vSearch() : view === 'lib' ? vLib() : view === 'pl' ? vPlaylist() : vSettings();
+  L = {}; $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === (view === 'pl' || view === 'sm' ? 'lib' : view)));
+  const html = view === 'home' ? vHome() : view === 'search' ? vSearch() : view === 'lib' ? vLib() : view === 'pl' ? vPlaylist() : view === 'sm' ? vSmart() : vSettings();
   const sy = scrollY; $('#main').innerHTML = html; if (keepFocus) scrollTo(0, sy);
 }
 function go(v, arg) { view = v; viewArg = arg || null; render(); scrollTo(0, 0); if (v === 'home') homeLoad(); }
@@ -509,6 +522,11 @@ async function homeLoad() {
 /* ---------- Arama ---------- */
 async function doSearch(q) {
   q = q.trim(); if (!q) return;
+  const lid = (q.match(/[?&]list=([\w-]{10,})/) || [])[1];
+  if (lid && (/\/playlist/.test(q) || !extractId(q))) {
+    if (!S.key) { lastQ = q; searchErr = 'YouTube listesini içe aktarmak için API anahtarı gerekli.'; return render(); }
+    return importPlaylist(lid);
+  }
   const id = extractId(q);
   if (id) {
     if (S.key) { try { const t = (await apiVideos([id]))[0]; if (t) return playList([t], 0); } catch (e) {} }
@@ -520,6 +538,164 @@ async function doSearch(q) {
   searching = true; render();
   try { searchRes = await apiSearch(q, 25); if (!searchRes.length) searchErr = 'Sonuç bulunamadı.'; } catch (e) { searchErr = e.message; }
   searching = false; render();
+}
+
+/* ---------- Dinleme kaydı, kaldığın yerden devam, Android köprüsü ---------- */
+let lastSaveAt = 0;
+function startEntry(t) {
+  curEntry = { id:t.id, title:t.title, channel:t.channel, dur:t.dur || 0, genre:gOf(t), ts:Date.now(), sec:0 };
+  S.hist.unshift(curEntry); if (S.hist.length > 1000) S.hist.length = 1000; save();
+}
+function bridge() {
+  try { const t = cur(); if (window.AndroidBridge && t) window.AndroidBridge.nowPlaying(String(t.title || ''), String(t.channel || ''), !!playing); } catch (e) {}
+}
+window.__ctl = c => { if (c === 'toggle') toggle(); else if (c === 'play' && !playing) toggle(); else if (c === 'pause' && playing) toggle(); else if (c === 'next') next(); else if (c === 'prev') prev(); };
+function saveLast(pos) {
+  if (!cur()) return;
+  const st = Math.max(0, qi - 3), q = queue.slice(st, st + 40).map(t => ({ id:t.id, title:t.title, channel:t.channel, dur:t.dur || 0, genre:gOf(t), auto:!!t.auto }));
+  S.last = { q, i:qi - st, pos:Math.floor(pos != null ? pos : (ready && player.getCurrentTime ? player.getCurrentTime() : 0)) }; save();
+}
+function restoreLast() {
+  const l = S.last; if (!l || !l.q || !l.q.length) return;
+  queue = l.q.map(t => ({ ...t })); qi = Math.min(Math.max(l.i, 0), queue.length - 1);
+  resumeInfo = { id:cur().id, pos:l.pos || 0 };
+  $('#mini').classList.remove('hidden'); $('#vbox').classList.remove('off');
+  paintNow();
+}
+function paintSpeed() { const e = $('#speedLbl'); if (e) e.textContent = S.speed + 'x'; const b = $('#bSpeed'); if (b) b.classList.toggle('on', S.speed !== 1); }
+
+/* ---------- Görünüm ---------- */
+const ACCENTS = { amber:['#f5a524', '#1a1204'], coral:['#ff6b4a', '#1f0a05'], green:['#3ddc84', '#04180c'], blue:['#4aa3ff', '#04121f'], pink:['#ff5fa2', '#1f0510'] };
+function applyLook() {
+  const a = ACCENTS[S.accent] || ACCENTS.amber, r = document.documentElement.style;
+  r.setProperty('--accent', a[0]); r.setProperty('--accent-ink', a[1]);
+  document.body.classList.toggle('amoled', !!S.amoled);
+}
+
+/* ---------- Şarkı sözleri (LRCLIB topluluk verisi, eşzamanlı) ---------- */
+const LY = new Map(); let lyr = null, lyrIdx = -1, lyrToken = 0;
+function guessArtistTitle(t) {
+  let title = String(t.title || ''), artist = artistOf(t);
+  const m = title.split(/\s[-–—|]\s/);
+  if (m.length >= 2) { artist = m[0]; title = m.slice(1).join(' '); }
+  title = title.replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\b(official|resmi|video|klip|lyrics?|lyric video|audio|hd|4k|remastered|music video)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+  return { title, artist:artist.replace(/\s*-\s*topic$/i, '').trim() };
+}
+function parseLrc(s) {
+  const out = [];
+  for (const ln of String(s || '').split('\n')) {
+    const tags = ln.match(/\[\d+:\d+(?:\.\d+)?\]/g); if (!tags) continue;
+    const text = ln.replace(/\[[^\]]*\]/g, '').trim();
+    tags.forEach(tg => { const m = /\[(\d+):(\d+(?:\.\d+)?)\]/.exec(tg); out.push({ t:+m[1] * 60 + parseFloat(m[2]), s:text }); });
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+async function lrcSearch(q, dur) {
+  const r = await fetch('https://lrclib.net/api/search?q=' + encodeURIComponent(q));
+  if (!r.ok) throw new Error('lrc');
+  const arr = (await r.json()) || [];
+  const c = arr.filter(x => x.syncedLyrics || x.plainLyrics).filter(x => !dur || !x.duration || Math.abs(x.duration - dur) <= 20);
+  c.sort((a, b) => ((a.syncedLyrics ? 0 : 1000) + Math.abs((a.duration || 0) - dur)) - ((b.syncedLyrics ? 0 : 1000) + Math.abs((b.duration || 0) - dur)));
+  return c[0] || null;
+}
+async function fetchLyrics(t) {
+  if (LY.has(t.id)) return LY.get(t.id);
+  const { title, artist } = guessArtistTitle(t), res = { lines:[], plain:'', found:false };
+  let best = await lrcSearch((artist + ' ' + title).trim(), t.dur || 0);
+  if (!best && artist) best = await lrcSearch(title, t.dur || 0);
+  if (best) { res.lines = parseLrc(best.syncedLyrics); res.plain = best.plainLyrics || ''; res.found = true; }
+  LY.set(t.id, res); return res;
+}
+const lyricsShell = (body, t) => `<div class="qh"><h3>Sözler</h3><div style="display:flex;align-items:center;gap:2px"><button class="ic qb" data-a="loff" data-d="-0.5" aria-label="Sözleri öne al">−</button><span class="note" id="loffv">${(S.lyrOff[t.id] || 0).toFixed(1)}s</span><button class="ic qb" data-a="loff" data-d="0.5" aria-label="Sözleri geciktir">+</button><button class="ic" data-a="lclose" aria-label="Kapat">${ico('down')}</button></div></div><div class="ly">${body}</div>`;
+function fitPanel(p) { const r = $('#sheetSlot').getBoundingClientRect(); p.style.top = Math.round(r.bottom + 10) + 'px'; p.style.height = 'auto'; }
+async function openLyrics() {
+  const t = cur(); if (!t) return;
+  $('#qpanel').classList.remove('open');
+  const p = $('#lpanel'); fitPanel(p); p.classList.add('open');
+  const my = ++lyrToken; lyr = null; lyrIdx = -1;
+  p.innerHTML = lyricsShell('<p class="note">Sözler aranıyor…</p>', t);
+  try {
+    const r = await fetchLyrics(t); if (my !== lyrToken) return;
+    lyr = r;
+    const body = !r.found ? '<p class="note">Bu şarkı için söz bulunamadı. Sözler topluluk verisinden (LRCLIB) gelir, her şarkı için olmayabilir.</p>'
+      : r.lines.length ? r.lines.map((l, i) => `<p data-a="lseek" data-i="${i}">${esc(l.s || '♪')}</p>`).join('')
+      : '<p class="plain">' + esc(r.plain).replace(/\n/g, '<br>') + '</p>';
+    p.innerHTML = lyricsShell(body, t);
+  } catch (e) { if (my === lyrToken) p.innerHTML = lyricsShell('<p class="note">Sözler yüklenemedi. İnternet bağlantını kontrol et.</p>', t); }
+}
+function tickLyrics(t) {
+  if (!lyr || !lyr.lines.length || !$('#lpanel').classList.contains('open')) return;
+  const tt = t - (S.lyrOff[cur() && cur().id] || 0) + .3;
+  let idx = -1; for (let i = 0; i < lyr.lines.length; i++) { if (lyr.lines[i].t <= tt) idx = i; else break; }
+  if (idx === lyrIdx) return; lyrIdx = idx;
+  const ps = $$('#lpanel .ly p'); ps.forEach((p, i) => p.classList.toggle('on', i === idx));
+  if (ps[idx]) ps[idx].scrollIntoView({ block:'center', behavior:'smooth' });
+}
+
+/* ---------- Yazdığın isteğe göre seçki (YouTube Music / Spotify "AI liste" benzeri) ---------- */
+const MOODS = [[/yagmur/, 'yağmurlu gece sakin'], [/gece/, 'gece şarkıları'], [/huzun|aci|kirik|ayrilik/, 'hüzünlü duygusal'], [/spor|kosu|antrenman|fitness/, 'tempolu enerjik'], [/yol|araba|yolculuk|surus/, 'yol şarkıları'], [/ders|calis|odak/, 'odaklanma sakin enstrümantal'], [/ask|romantik|sevgili/, 'aşk şarkıları'], [/neseli|parti|dans|eglen/, 'eğlenceli dans'], [/sakin|huzur|dinlen|uyku/, 'sakin akustik'], [/nostalji|eski/, 'nostaljik eski']];
+async function doPrompt(text) {
+  text = String(text || '').trim(); if (!text) return;
+  lastQ = text; searchErr = ''; searchRes = [];
+  if (!S.key) { searchErr = 'Bu özellik için önce Ayarlar bölümüne API anahtarını gir.'; return render(); }
+  const f = fold(text), g = detectGenre({ title:text }), mood = MOODS.filter(m => m[0].test(f)).map(m => m[1]), qs = [text];
+  if (g !== 'diger') { qs.push((GENRES[g].n + ' ' + (mood[0] || '')).trim()); qs.push(pick(GENRES[g].q)); }
+  else if (mood.length) { qs.push(mood.join(' ') + ' türkçe şarkılar'); if (mood[1]) qs.push(mood[1] + ' türkçe şarkılar'); }
+  searching = true; render();
+  const res = await Promise.allSettled([...new Set(qs.map(q => q.trim()))].slice(0, 3).map(q => apiSearch(q, 20, 720)));
+  const seen = new Set(), lists = res.filter(r => r.status === 'fulfilled').map(r => r.value), out = [];
+  for (let i = 0; i < 20; i++) lists.forEach(l => { const t = l[i]; if (t && !seen.has(t.id) && !snoozed(t.id)) { seen.add(t.id); out.push(t); } });
+  searchRes = out.slice(0, 30);
+  const bad = res.find(r => r.status === 'rejected');
+  if (!searchRes.length) searchErr = bad ? bad.reason.message : 'Uygun şarkı bulunamadı.';
+  searching = false; render();
+}
+
+/* ---------- YouTube çalma listesini içe aktar (Spotify'ın liste aktarma aracı gibi) ---------- */
+async function importPlaylist(lid) {
+  searchErr = ''; searchRes = []; searching = true; render();
+  try {
+    const meta = await api('playlists', { part:'snippet', id:lid });
+    const name = (meta.items && meta.items[0] && decode(meta.items[0].snippet.title)) || 'İçe aktarılan liste';
+    const ids = []; let tok = '';
+    for (let k = 0; k < 4; k++) {
+      const j = await api('playlistItems', tok ? { part:'contentDetails', playlistId:lid, maxResults:50, pageToken:tok } : { part:'contentDetails', playlistId:lid, maxResults:50 });
+      (j.items || []).forEach(i => ids.push(i.contentDetails.videoId)); tok = j.nextPageToken; if (!tok) break;
+    }
+    const out = []; for (let i = 0; i < ids.length; i += 50) out.push(...await apiVideos(ids.slice(i, i + 50)));
+    searchRes = out; lastQ = name; if (!out.length) searchErr = 'Liste boş ya da gizli.';
+  } catch (e) { searchErr = e.message; }
+  searching = false; render();
+}
+
+/* ---------- Klasörlü listeler ve akıllı listeler ---------- */
+function listRow(l) {
+  return `<div class="row"><button class="go" data-a="pl-open" data-id="${l.id}"><span class="cov" style="display:grid;place-items:center;font:700 20px var(--display);background:${l.tracks[0] ? 'url(' + thumb(l.tracks[0].id) + ') center/cover' : 'var(--glass2)'}">${l.tracks[0] ? '' : esc((l.name || '?')[0].toUpperCase())}</span><span class="tx"><span class="t" style="display:block">${esc(l.name)}</span><span class="c" style="display:block">${l.tracks.length} şarkı</span></span></button></div>`;
+}
+function smartLists() {
+  const p = profile({ decay:false }), out = [], seen = new Set();
+  const top = p.tracks.slice(0, 25).map(x => clean(x.t)); if (top.length >= 3) out.push({ id:'top', name:'En çok dinlediklerim', tracks:top });
+  const wk = []; S.hist.forEach(h => { if (Date.now() - h.ts < 7 * 864e5 && h.sec >= 20 && !seen.has(h.id)) { seen.add(h.id); wk.push(clean(h)); } });
+  if (wk.length >= 3) out.push({ id:'week', name:'Bu haftanın şarkıları', tracks:wk.slice(0, 40) });
+  seen.clear(); const night = []; S.hist.forEach(h => { const hr = new Date(h.ts).getHours(); if ((hr >= 22 || hr < 5) && h.sec >= 20 && !seen.has(h.id)) { seen.add(h.id); night.push(clean(h)); } });
+  if (night.length >= 3) out.push({ id:'night', name:'Gece listem', tracks:night.slice(0, 40) });
+  const pool = new Map(); [...S.liked, ...S.hist, ...S.lists.flatMap(l => l.tracks)].forEach(t => pool.set(t.id, t));
+  profile().genres.filter(x => x[0] !== 'diger').slice(0, 3).forEach(([g]) => { const ts = [...pool.values()].filter(t => gOf(t) === g).slice(0, 40).map(clean); if (ts.length >= 3) out.push({ id:'g-' + g, name:GENRES[g].n + ' seçkim', tracks:ts }); });
+  return out;
+}
+function vLists() {
+  let h = '<div class="btns"><button class="btn sm" data-a="pl-new">+ Yeni liste</button></div>';
+  const sm = smartLists();
+  if (sm.length) h += '<div class="qlab">Akıllı listeler</div>' + sm.map(x => `<div class="row"><button class="go" data-a="sm-open" data-id="${x.id}"><span class="cov" style="display:grid;place-items:center;background:var(--glass2);color:var(--accent)">${ico('bolt')}</span><span class="tx"><span class="t" style="display:block">${esc(x.name)}</span><span class="c" style="display:block">${x.tracks.length} şarkı · kendiliğinden güncellenir</span></span></button></div>`).join('');
+  if (!S.lists.length) return h + '<div class="empty">Henüz liste yok.</div>';
+  const folders = [...new Set(S.lists.map(l => l.folder || ''))].sort((a, b) => a === '' ? 1 : b === '' ? -1 : a.localeCompare(b, 'tr'));
+  folders.forEach(f => { h += `<div class="qlab">${f ? esc(f) : 'Listeler'}</div>` + S.lists.filter(l => (l.folder || '') === f).map(listRow).join(''); });
+  return h;
+}
+function vSmart() {
+  const s = smartLists().find(x => x.id === viewArg); if (!s) { view = 'lib'; return vLib(); }
+  L.sm = s.tracks;
+  return `<button class="link" data-a="tabgo" data-t="lists">‹ Listeler</button><h1 style="margin-top:6px">${esc(s.name)}</h1><div class="sub">${s.tracks.length} şarkı · dinledikçe kendiliğinden güncellenir</div><div class="btns"><button class="btn sm" data-a="playall" data-l="sm">Hepsini çal</button><button class="btn sm ghost" data-a="shufall" data-l="sm">Karıştır</button><button class="btn sm ghost" data-a="sm-save">Liste olarak kaydet</button></div>` + s.tracks.map((t, i) => row(t, 'sm', i)).join('');
 }
 
 /* ---------- Menüler ---------- */
@@ -582,7 +758,7 @@ document.addEventListener('click', async e => {
     case 'rep': S.repeat = (S.repeat + 1) % 3; save(); paintNow(); return toast(['Tekrar kapalı', 'Liste tekrarlanıyor', 'Şarkı tekrarlanıyor'][S.repeat]);
     case 'sleep': return sleepDialog();
     case 'sleep-set': { dlgClose(); const m = d.m; sleep = m === 'off' ? { at:0, end:false } : m === 'end' ? { at:0, end:true } : { at:Date.now() + (+m) * 6e4, end:false }; paintSleep(); return toast(m === 'off' ? 'Zamanlayıcı kapatıldı.' : 'Uyku zamanlayıcısı ayarlandı.'); }
-    case 'queue': renderQueue(); return $('#qpanel').classList.add('open');
+    case 'queue': $('#lpanel').classList.remove('open'); renderQueue(); fitPanel($('#qpanel')); return $('#qpanel').classList.add('open');
     case 'qclose': return $('#qpanel').classList.remove('open');
     case 'qrm': { const i = +d.i; if (i === qi) return; queue.splice(i, 1); if (i < qi) qi--; return renderQueue(); }
     case 'qkeep': queue[+d.i].auto = false; return renderQueue();
@@ -607,6 +783,16 @@ document.addEventListener('click', async e => {
     case 'pl-sort': { const p = S.lists.find(x => x.id === viewArg); p.sort = { '':'az', az:'genre', genre:'' }[p.sort || '']; save(); render(true); return toast(p.sort === 'az' ? 'A-Z sıralı' : p.sort === 'genre' ? 'Türe göre sıralı' : 'Eklenme sırası'); }
     case 'pl-del': { const p = S.lists.find(x => x.id === viewArg); openDlg(`<h3>“${esc(p.name)}” silinsin mi?</h3><div class="btns"><button class="btn ghost" data-a="dlg-close">Vazgeç</button><button class="btn" data-a="pl-del-yes">Sil</button></div>`); return; }
     case 'pl-del-yes': dlgClose(); S.lists = S.lists.filter(x => x.id !== viewArg); save(); return go('lib');
+    case 'speed': { const R = [.75, 1, 1.25, 1.5, 2]; S.speed = R[(R.indexOf(S.speed) + 1) % R.length]; if (ready && player.setPlaybackRate) player.setPlaybackRate(S.speed); save(); paintSpeed(); return toast('Hız: ' + S.speed + 'x'); }
+    case 'lyrics': return openLyrics();
+    case 'lclose': return $('#lpanel').classList.remove('open');
+    case 'lseek': { if (!lyr || !ready) return; const t = cur(); return player.seekTo(lyr.lines[+d.i].t + (S.lyrOff[t.id] || 0), true); }
+    case 'loff': { const t = cur(); if (!t) return; S.lyrOff[t.id] = Math.round(((S.lyrOff[t.id] || 0) + parseFloat(d.d)) * 10) / 10; save(); $('#loffv').textContent = S.lyrOff[t.id].toFixed(1) + 's'; lyrIdx = -1; return; }
+    case 'pl-folder': { const p = S.lists.find(x => x.id === viewArg); return askName('Klasör adı (boş bırak: klasörsüz)', p.folder || '', n => { p.folder = n; save(); render(true); }, true); }
+    case 'sm-open': return go('sm', d.id);
+    case 'sm-save': { const sl = smartLists().find(x => x.id === viewArg); if (!sl) return; return askName('Liste adı', sl.name, n => { S.lists.push({ id:'p' + Date.now(), name:n, tracks:sl.tracks.map(clean) }); save(); toast('Liste kaydedildi.'); }); }
+    case 'accent': S.accent = d.k; save(); applyLook(); return render(true);
+    case 'amoled': S.amoled = !S.amoled; save(); applyLook(); el.classList.toggle('on', S.amoled); return el.setAttribute('aria-checked', S.amoled);
     case 'dlg-close': return dlgClose();
     case 'seed': { S.seedTmp = S.seedTmp || []; const k = d.g; S.seedTmp = S.seedTmp.includes(k) ? S.seedTmp.filter(x => x !== k) : [...S.seedTmp, k]; el.classList.toggle('on'); return; }
     case 'seedgo': { if (!(S.seedTmp || []).length) return toast('En az bir tür seç.'); S.seed = S.seedTmp; delete S.seedTmp; save(); themeFor(null); render(); homeLoad(); return; }
@@ -627,7 +813,7 @@ document.addEventListener('click', async e => {
 document.addEventListener('submit', e => {
   e.preventDefault();
   if (e.target.id === 'sf') doSearch($('#q').value);
-  if (e.target.id === 'mf') { const v = $('#mood').value.trim(); if (v) { lastQ = v; doSearch(v); } }
+  if (e.target.id === 'mf') doPrompt($('#mood').value);
 });
 document.addEventListener('keydown', e => { if (e.code === 'Space' && !/input|textarea|button/i.test(e.target.tagName)) { e.preventDefault(); toggle(); } });
 const seekEl = $('#seek');
@@ -648,4 +834,5 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 /* ---------- Başlangıç ---------- */
 $$('[data-i]').forEach(el => { el.innerHTML = ico(el.dataset.i); });
 paintPlay(); $('#mLike').innerHTML = ico('heart'); $('#mNext').innerHTML = ico('next'); $('#sLike').innerHTML = ico('heart');
-themeFor(null); render(); homeLoad();
+applyLook(); themeFor(null); restoreLast(); paintSpeed(); render(); placeVbox(); homeLoad();
+addEventListener('offline', () => toast('İnternet yok. Arama ve müzik çalışmaz.'));

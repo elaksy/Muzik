@@ -32,3 +32,8 @@ Anahtarsız: YouTube bağlantısı yapıştırıp çalabilir, kendi kaydettikler
 ## Sınırlar
 Şarkılar YouTube'un resmi oynatıcısıyla çalar: reklamlar ve gömme kısıtlamaları geçerlidir.
 Ekran kapalıyken çalmaya devam etmesi Android/Chrome sürümüne göre değişir; YouTube'un resmi oynatıcısı arka plan çalmayı garanti etmez.
+
+## Güncelleme notları
+- Kaldığın yerden devam, şarkı sözleri (LRCLIB), oynatma hızı, yazıyla çalma listesi ("Seçki"), YouTube çalma listesi içe aktarma, klasörler, akıllı listeler, renk/AMOLED teması.
+- APK: bildirimde ve kilit ekranında önceki / oynat-duraklat / sonraki düğmeleri. Derleme hata verirse sade sürüm otomatik derlenir.
+- YouTube'un kendi oynatıcısı kullanıldığı için ekolayzır, geçiş efekti (crossfade) ve ses normalleştirme yapılamaz.
